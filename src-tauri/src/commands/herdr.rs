@@ -100,6 +100,160 @@ fn hide_console(cmd: &mut Command) {
 #[cfg(not(target_os = "windows"))]
 fn hide_console(_cmd: &mut Command) {}
 
+#[cfg(target_os = "windows")]
+fn normalize_proxy_url(raw: &str, default_scheme: &str) -> Option<String> {
+    let v = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    if v.is_empty() {
+        return None;
+    }
+    if v.contains("://") {
+        Some(v.to_string())
+    } else {
+        Some(format!("{default_scheme}://{v}"))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn query_windows_reg_value(key: &str, value_name: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("reg")
+        .args(["query", key, "/v", value_name])
+        .creation_flags(0x08000000)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.to_ascii_lowercase().starts_with(&value_name.to_ascii_lowercase()) {
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.len() >= 3 {
+                return Some(parts[2..].join(" "));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn detect_windows_proxy() -> (Option<String>, Option<String>, Option<String>) {
+    // 1. Windows System Proxy (WinINET registry: Clash / Mihomo / v2rayN, etc.)
+    let reg_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    let enabled = query_windows_reg_value(reg_key, "ProxyEnable")
+        .map(|v| v.trim().eq_ignore_ascii_case("0x1") || v.trim() == "1")
+        .unwrap_or(false);
+    if enabled {
+        if let Some(server) = query_windows_reg_value(reg_key, "ProxyServer") {
+            let s = server.trim();
+            if s.contains('=') {
+                let mut http_p = None;
+                let mut https_p = None;
+                let mut all_p = None;
+                for entry in s.split(';') {
+                    if let Some((k, v)) = entry.split_once('=') {
+                        match k.trim().to_ascii_lowercase().as_str() {
+                            "http" => http_p = normalize_proxy_url(v, "http"),
+                            "https" => https_p = normalize_proxy_url(v, "http"),
+                            "socks" | "socks5" => all_p = normalize_proxy_url(v, "socks5"),
+                            _ => {}
+                        }
+                    }
+                }
+                if https_p.is_none() {
+                    https_p = http_p.clone();
+                }
+                if http_p.is_some() || https_p.is_some() || all_p.is_some() {
+                    return (http_p, https_p, all_p);
+                }
+            } else if let Some(url) = normalize_proxy_url(s, "http") {
+                return (Some(url.clone()), Some(url), None);
+            }
+        }
+    }
+
+    // 2. Fallback: PowerShell $PROFILE proxy assignments ($env:HTTP_PROXY / HTTPS_PROXY / ALL_PROXY)
+    if let Ok(profile_dir) = std::env::var("USERPROFILE") {
+        let base = PathBuf::from(profile_dir).join("Documents");
+        let candidates = [
+            base.join("PowerShell").join("Microsoft.PowerShell_profile.ps1"),
+            base.join("WindowsPowerShell").join("Microsoft.PowerShell_profile.ps1"),
+        ];
+        let mut http_p = None;
+        let mut https_p = None;
+        let mut all_p = None;
+        for path in candidates {
+            let Ok(content) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            for line in content.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                let lower = trimmed.to_ascii_lowercase();
+                if let Some((lhs, rhs)) = trimmed.split_once('=') {
+                    let key = lhs.trim().to_ascii_lowercase();
+                    let val = rhs.split('#').next().unwrap_or(rhs).trim();
+                    if key == "$env:http_proxy" {
+                        http_p = normalize_proxy_url(val, "http");
+                    } else if key == "$env:https_proxy" {
+                        https_p = normalize_proxy_url(val, "http");
+                    } else if key == "$env:all_proxy" {
+                        all_p = normalize_proxy_url(val, "http");
+                    }
+                } else if lower.contains("set-item") {
+                    continue;
+                }
+            }
+            if http_p.is_some() || https_p.is_some() || all_p.is_some() {
+                if https_p.is_none() {
+                    https_p = http_p.clone();
+                }
+                return (http_p, https_p, all_p);
+            }
+        }
+    }
+    (None, None, None)
+}
+
+/// Inherit Windows system proxy or PowerShell profile proxy into child agent CLIs
+/// when no explicit proxy env var is already present in the GUI process.
+#[cfg(target_os = "windows")]
+fn inject_proxy_env(cmd: &mut Command) {
+    let has_any = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+        .iter()
+        .any(|k| std::env::var(k).map(|v| !v.trim().is_empty()).unwrap_or(false));
+    if has_any {
+        return;
+    }
+    let (http_p, https_p, all_p) = detect_windows_proxy();
+    let mut injected = false;
+    if let Some(ref p) = http_p {
+        cmd.env("HTTP_PROXY", p).env("http_proxy", p);
+        injected = true;
+    }
+    if let Some(ref p) = https_p {
+        cmd.env("HTTPS_PROXY", p).env("https_proxy", p);
+        injected = true;
+    }
+    if let Some(ref p) = all_p {
+        cmd.env("ALL_PROXY", p).env("all_proxy", p);
+        injected = true;
+    }
+    if injected
+        && std::env::var("NO_PROXY").map(|v| v.trim().is_empty()).unwrap_or(true)
+        && std::env::var("no_proxy").map(|v| v.trim().is_empty()).unwrap_or(true)
+    {
+        cmd.env("NO_PROXY", "127.0.0.1,localhost,::1")
+            .env("no_proxy", "127.0.0.1,localhost,::1");
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn inject_proxy_env(_cmd: &mut Command) {}
+
 /// Resolve the `hc` executable: explicit config path → PATH → default install dir.
 pub fn resolve_hc_path(configured: &str) -> Result<PathBuf, String> {
     resolve_hc_path_in(
@@ -1361,6 +1515,7 @@ async fn streaming_agy_turn(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     hide_console(&mut cmd);
+    inject_proxy_env(&mut cmd);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动 agy 失败: {e}"))?;
@@ -1651,6 +1806,7 @@ async fn streaming_agent_turn(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     hide_console(&mut cmd);
+    inject_proxy_env(&mut cmd);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动 {agent} 失败: {e}"))?;
@@ -2248,6 +2404,7 @@ pub async fn herdr_agent_catalog(state: State<'_, AppState>, agent: String) -> R
             let mut cmd = Command::new(&argv[0]);
             cmd.args(&argv[1..]).stdin(std::process::Stdio::null()).kill_on_drop(true);
             hide_console(&mut cmd);
+            inject_proxy_env(&mut cmd);
             let root = home_dir_path().join(".pi/agent");
             let config = read_json_file(&root.join("models.json")).unwrap_or_default();
             let settings = read_json_file(&root.join("settings.json")).unwrap_or_default();
@@ -2273,6 +2430,7 @@ pub async fn herdr_agent_catalog(state: State<'_, AppState>, agent: String) -> R
             let argv = adapter.catalog_argv().ok_or("OMP 未提供模型列表命令")?;
             cmd.args(&argv[1..]).stdin(std::process::Stdio::null()).kill_on_drop(true);
             hide_console(&mut cmd);
+            inject_proxy_env(&mut cmd);
             let output = tokio::time::timeout(Duration::from_secs(20), cmd.output())
                 .await.map_err(|_| "读取 OMP 模型列表超时")?
                 .map_err(|e| format!("无法启动 OMP。{e}"))?;
@@ -2296,6 +2454,7 @@ pub async fn herdr_agent_catalog(state: State<'_, AppState>, agent: String) -> R
             let mut cmd = Command::new(find_agent_executable("antigravity").unwrap_or_else(|| "agy".into()));
             cmd.arg("models").stdin(std::process::Stdio::null()).kill_on_drop(true);
             hide_console(&mut cmd);
+            inject_proxy_env(&mut cmd);
             let mut sign_in = false;
             let mut catalog = adapter.parse_catalog("");
             if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(12), cmd.output()).await {

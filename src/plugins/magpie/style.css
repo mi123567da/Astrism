@@ -745,3 +745,49 @@
 .provider-card.is-collapsed .quota-card-head {
   margin-bottom: 0;
 }
+
+.quota-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.magpie-win-hide {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: opacity 0.12s var(--ease), background 0.12s var(--ease), color 0.12s var(--ease);
+}
+
+.quota-window:hover .magpie-win-hide,
+.magpie-win-hide:focus-visible {
+  opacity: 1;
+}
+
+.magpie-win-hide:hover {
+  background: var(--surface-hover);
+  color: var(--danger);
+}
+
+.magpie-hidden-windows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.magpie-hidden-windows.is-hidden {
+  display: none;
+}

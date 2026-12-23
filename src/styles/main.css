@@ -3032,16 +3032,96 @@ body {
   box-shadow: var(--shadow-card);
 }
 
-/* DSH-inspired Two-Column Settings Layout */
+/* DSH-inspired Centered Modal Settings Overlay */
+#view-settings {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+#view-settings.is-hidden {
+  display: none;
+}
+
+:root[data-theme="dark"] #view-settings {
+  background: rgba(0, 0, 0, 0.48);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] #view-settings {
+    background: rgba(0, 0, 0, 0.48);
+  }
+}
+
+.dsh-settings-modal {
+  width: min(860px, 88vw);
+  height: min(640px, 84vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--surface-paper);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22), 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="dark"] .dsh-settings-modal {
+  background: #1b2230;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .dsh-settings-modal {
+    background: #1b2230;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+  }
+}
+
+.dsh-settings-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.dsh-modal-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 500 18px/1 var(--font-sans);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.dsh-modal-close:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
 .dsh-settings-shell {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
+  grid-template-columns: 188px minmax(0, 1fr);
   overflow: hidden;
-  max-width: 980px;
   width: 100%;
-  margin: 0 auto;
 }
 
 .dsh-settings-nav {

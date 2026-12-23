@@ -12,7 +12,11 @@ import {
 import { matchProviderGijinka, openGijinkaCardModal } from "./gijinka-card.js";
 import { createMonoUsageController } from "./usage-mono.js";
 
-function renderWindowBar(win, nowMs = Date.now()) {
+function windowHideKey(provider, rawName) {
+  return `${String(provider || "unknown").toLowerCase()}::${String(rawName || "").trim().toLowerCase()}`;
+}
+
+function renderWindowBar(win, nowMs = Date.now(), hideKey = "") {
   const name = win.name || win.label || "Quota";
   const pendingReset = isQuotaResetPending(win.reset_at, nowMs);
   const rem = pendingReset ? 100 : win.remaining_pct;
@@ -32,7 +36,14 @@ function renderWindowBar(win, nowMs = Date.now()) {
           ${win.display ? `<span class="quota-display-val">(${escapeHtml(win.display)})</span>` : ""}
           ${pendingReset ? `<span class="tag" style="margin-left:4px;">待重置</span>` : ""}
         </span>
-        <strong style="font-family:var(--font-mono)">${pctText}</strong>
+        <span class="quota-row-right">
+          <strong style="font-family:var(--font-mono)">${pctText}</strong>
+          ${
+            hideKey
+              ? `<button type="button" class="magpie-win-hide" data-hide-window="${escapeHtml(hideKey)}" title="隐藏此额度窗口" aria-label="隐藏此额度窗口">×</button>`
+              : ""
+          }
+        </span>
       </div>
       <div class="progress-track">
         <div class="progress-fill ${fillCls}" style="width:${pctNum}%"></div>
@@ -93,7 +104,9 @@ function groupByProvider(items) {
 function renderGroupedWindows(item, windows, nowMs) {
   const isAgy = /^(agy-cli|agy|antigravity)$/i.test(String(item.provider || ""));
   if (!isAgy) {
-    return `<div class="quota-windows-list">${windows.map((w) => renderWindowBar(w, nowMs)).join("")}</div>`;
+    return `<div class="quota-windows-list">${windows
+      .map((w) => renderWindowBar(w, nowMs, windowHideKey(item.provider, w.name || w.label)))
+      .join("")}</div>`;
   }
   const buckets = new Map();
   for (const w of windows) {
@@ -102,10 +115,12 @@ function renderGroupedWindows(item, windows, nowMs) {
     const family = parts.length > 1 ? parts[0] : "其他模型";
     const subLabel = parts.length > 1 ? parts.slice(1).join(" · ") : rawName;
     if (!buckets.has(family)) buckets.set(family, []);
-    buckets.get(family).push({ ...w, name: subLabel });
+    buckets.get(family).push({ ...w, name: subLabel, _hideKey: windowHideKey(item.provider, rawName) });
   }
   if (buckets.size <= 1) {
-    return `<div class="quota-windows-list">${windows.map((w) => renderWindowBar(w, nowMs)).join("")}</div>`;
+    return `<div class="quota-windows-list">${windows
+      .map((w) => renderWindowBar(w, nowMs, windowHideKey(item.provider, w.name || w.label)))
+      .join("")}</div>`;
   }
   return `
     <div class="quota-windows-list">
@@ -113,7 +128,7 @@ function renderGroupedWindows(item, windows, nowMs) {
         .map(
           ([family, list]) => `
         <div class="ag-group-heading"><span>${escapeHtml(family)}</span></div>
-        ${list.map((w) => renderWindowBar(w, nowMs)).join("")}
+        ${list.map((w) => renderWindowBar(w, nowMs, w._hideKey)).join("")}
       `
         )
         .join("")}
@@ -129,6 +144,7 @@ const DEFAULT_MAGPIE_PREFS = Object.freeze({
   windowMode: "all",
   inactiveMode: "collapse",
   hiddenProviders: [],
+  hiddenWindows: [],
   collapsedProviders: {},
 });
 
@@ -144,13 +160,14 @@ function readMagpiePrefs() {
       windowMode,
       inactiveMode,
       hiddenProviders: Array.isArray(raw.hiddenProviders) ? raw.hiddenProviders.map((x) => String(x).toLowerCase()) : [],
+      hiddenWindows: Array.isArray(raw.hiddenWindows) ? raw.hiddenWindows.map((x) => String(x).toLowerCase()) : [],
       collapsedProviders:
         raw.collapsedProviders && typeof raw.collapsedProviders === "object" && !Array.isArray(raw.collapsedProviders)
           ? { ...raw.collapsedProviders }
           : {},
     };
   } catch {
-    return { ...DEFAULT_MAGPIE_PREFS, hiddenProviders: [], collapsedProviders: {} };
+    return { ...DEFAULT_MAGPIE_PREFS, hiddenProviders: [], hiddenWindows: [], collapsedProviders: {} };
   }
 }
 
@@ -160,21 +177,24 @@ function writeMagpiePrefs(prefs) {
   } catch {}
 }
 
-function filterAccountWindows(windows, windowMode, nowMs) {
-  if (windowMode === "primary") {
-    const primary = windows.filter((w) =>
+function filterAccountWindows(item, windows, prefs, nowMs) {
+  const hiddenSet = new Set(prefs.hiddenWindows || []);
+  let list = hiddenSet.size
+    ? windows.filter((w) => !hiddenSet.has(windowHideKey(item.provider, w.name || w.label)))
+    : windows;
+  if (prefs.windowMode === "primary") {
+    const primary = list.filter((w) =>
       /(5h|5\s*小时|7d|7\s*天|weekly|week|周|daily|day|日)/i.test(String(w.name || w.label || ""))
     );
-    return primary.length ? primary : windows.slice(0, 2);
-  }
-  if (windowMode === "low") {
-    return windows.filter((w) => {
+    list = primary.length ? primary : list.slice(0, 2);
+  } else if (prefs.windowMode === "low") {
+    list = list.filter((w) => {
       if (isQuotaResetPending(w.reset_at, nowMs)) return false;
       const rem = w.remaining_pct;
       return rem !== null && rem !== undefined && Number(rem) <= 25;
     });
   }
-  return windows;
+  return list;
 }
 
 function renderAccountBlock(item, nowMs = Date.now(), prefs = DEFAULT_MAGPIE_PREFS) {
@@ -186,13 +206,15 @@ function renderAccountBlock(item, nowMs = Date.now(), prefs = DEFAULT_MAGPIE_PRE
     Array.isArray(item.windows) && item.windows.length
       ? item.windows
       : [item.window_5h, item.window_weekly].filter(Boolean);
-  const windows = filterAccountWindows(rawWindows, prefs.windowMode, nowMs);
+  const windows = filterAccountWindows(item, rawWindows, prefs, nowMs);
 
   let bodyHtml = "";
   if (hasError) {
     bodyHtml = `<div class="quota-error-box">${escapeHtml(item.error)}</div>`;
   } else if (windows.length) {
     bodyHtml = renderGroupedWindows(item, windows, nowMs);
+  } else if (rawWindows.length && (prefs.hiddenWindows || []).length > 0 && prefs.windowMode !== "low") {
+    bodyHtml = `<div class="account-note">额度窗口已隐藏（可在「显示选项」中恢复）</div>`;
   } else if (rawWindows.length && prefs.windowMode === "low") {
     bodyHtml = `<div class="account-note">当前无 ≤25% 的低额度窗口</div>`;
   } else if (isKey) {
@@ -303,6 +325,7 @@ export function initMagpieView(ctx,state,loadModels) {
           <button type="button" class="btn btn-sm" id="magpie-reset-prefs">恢复默认</button>
         </div>
       </div>
+      <div class="magpie-hidden-windows is-hidden" id="magpie-hidden-windows"></div>
     </div>
 
     <form class="inline-config-bar is-hidden" id="magpie-inline-cfg">
@@ -435,6 +458,27 @@ export function initMagpieView(ctx,state,loadModels) {
         btn.classList.toggle("is-active", btn.dataset.mprefVal === cur);
       }
     }
+    const hiddenWinEl = container.querySelector("#magpie-hidden-windows");
+    if (hiddenWinEl) {
+      const hiddenWins = prefs.hiddenWindows || [];
+      if (!hiddenWins.length) {
+        hiddenWinEl.classList.add("is-hidden");
+        hiddenWinEl.innerHTML = "";
+      } else {
+        hiddenWinEl.classList.remove("is-hidden");
+        hiddenWinEl.innerHTML = `
+          <span class="magpie-pref-label">已隐藏窗口</span>
+          ${hiddenWins
+            .map((key) => {
+              const label = key.replace("::", " · ");
+              return `<button type="button" class="magpie-provider-chip is-off" data-restore-window="${escapeHtml(key)}" title="点击恢复显示">↺ ${escapeHtml(label)}</button>`;
+            })
+            .join("")}
+          <button type="button" class="btn btn-sm" id="magpie-restore-all-windows">恢复全部窗口</button>
+        `;
+      }
+    }
+
     if (!currentGroups.length) {
       providerTogglesEl.innerHTML = `<span class="magpie-pref-hint">暂无供应商可筛选</span>`;
       return;
@@ -775,6 +819,20 @@ export function initMagpieView(ctx,state,loadModels) {
       render();
       return;
     }
+    const restoreWinBtn = e.target.closest("[data-restore-window]");
+    if (restoreWinBtn) {
+      const key = restoreWinBtn.dataset.restoreWindow;
+      prefs.hiddenWindows = (prefs.hiddenWindows || []).filter((x) => x !== key);
+      writeMagpiePrefs(prefs);
+      render();
+      return;
+    }
+    if (e.target.closest("#magpie-restore-all-windows")) {
+      prefs.hiddenWindows = [];
+      writeMagpiePrefs(prefs);
+      render();
+      return;
+    }
     if (e.target.closest("#magpie-expand-all")) {
       prefs.defaultCollapsed = false;
       prefs.collapsedProviders = {};
@@ -790,13 +848,24 @@ export function initMagpieView(ctx,state,loadModels) {
       return;
     }
     if (e.target.closest("#magpie-reset-prefs")) {
-      prefs = { ...DEFAULT_MAGPIE_PREFS, hiddenProviders: [], collapsedProviders: {} };
+      prefs = { ...DEFAULT_MAGPIE_PREFS, hiddenProviders: [], hiddenWindows: [], collapsedProviders: {} };
       writeMagpiePrefs(prefs);
       render();
     }
   });
 
   quotaGridEl.addEventListener("click", (e) => {
+    const hideWinBtn = e.target.closest("[data-hide-window]");
+    if (hideWinBtn) {
+      e.stopPropagation();
+      const key = hideWinBtn.dataset.hideWindow;
+      const set = new Set(prefs.hiddenWindows || []);
+      set.add(key);
+      prefs.hiddenWindows = Array.from(set);
+      writeMagpiePrefs(prefs);
+      render();
+      return;
+    }
     const showAllBtn = e.target.closest("[data-show-all-providers]");
     if (showAllBtn) {
       prefs.hiddenProviders = [];

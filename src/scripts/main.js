@@ -45,18 +45,20 @@ document.addEventListener(
 
 function initSettingsView(container, onSaved, onThemePick, onVibrancyChange) {
   container.innerHTML = `
-    <div class="view-header dsh-settings-head">
-      <div class="view-title-group">
-        <span class="view-title">设置</span>
+    <div class="dsh-settings-modal" role="dialog" aria-modal="true" aria-label="设置">
+      <div class="view-header dsh-settings-head">
+        <div class="view-title-group">
+          <span class="view-title">设置</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span id="settings-save-tip" style="font-size:12px;color:var(--success);"></span>
+          <button class="btn btn-sm" id="settings-reset-btn">恢复默认端口</button>
+          <button class="btn btn-sm btn-primary" id="settings-save-btn">保存并刷新</button>
+          <button type="button" class="dsh-modal-close" id="settings-close-btn" title="关闭设置 (Esc)" aria-label="关闭设置">×</button>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <span id="settings-save-tip" style="font-size:12px;color:var(--success);"></span>
-        <button class="btn btn-sm" id="settings-reset-btn">恢复默认端口</button>
-        <button class="btn btn-sm btn-primary" id="settings-save-btn">保存并刷新</button>
-      </div>
-    </div>
 
-    <div class="dsh-settings-shell">
+      <div class="dsh-settings-shell">
       <aside class="dsh-settings-nav" id="settings-nav" role="tablist" aria-label="设置分类">
         <button type="button" class="dsh-nav-btn is-active" data-stab="general" role="tab" aria-selected="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
@@ -221,6 +223,7 @@ function initSettingsView(container, onSaved, onThemePick, onVibrancyChange) {
           </form>
         </div>
       </div>
+    </div>
     </div>
   `;
 
@@ -810,19 +813,60 @@ async function bootstrap() {
     updateTopBar();
   });
 
-  views.settings.querySelector("[data-manage-plugins]").onclick=()=>switchView("plugins");
+  views.settings.querySelector("[data-manage-plugins]").onclick = () => {
+    closeSettingsModal();
+    switchView("plugins");
+  };
+
+  let lastMainView = "herdr";
+  function closeSettingsModal() {
+    if (views.settings.classList.contains("is-hidden")) return;
+    views.settings.classList.add("is-hidden");
+    store.activeView = lastMainView;
+    for (const btn of document.querySelectorAll(".rail-btn[data-view]")) {
+      btn.classList.toggle("is-active", btn.dataset.view === lastMainView);
+    }
+  }
+
+  views.settings.addEventListener("click", (e) => {
+    if (e.target === views.settings || e.target.closest("#settings-close-btn")) {
+      closeSettingsModal();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !views.settings.classList.contains("is-hidden")) {
+      closeSettingsModal();
+    }
+  });
+
   function switchView(name,id) {
     if (!Object.hasOwn(views,name)) name="plugins";
+    if (name === "settings") {
+      if (!views.settings.classList.contains("is-hidden")) {
+        closeSettingsModal();
+        return;
+      }
+      views.settings.classList.remove("is-hidden");
+      store.activeView = "settings";
+      plugins.emit("view", "settings");
+      for (const btn of document.querySelectorAll(".rail-btn[data-view]")) {
+        btn.classList.toggle("is-active", btn.dataset.view === "settings");
+      }
+      settingsCtrl?.loadAgents?.();
+      return;
+    }
+    lastMainView = name;
+    views.settings.classList.add("is-hidden");
     store.activeView = name;
     plugins.emit("view",name);
     if (name==="plugins") pluginPanel.show(id);
     for (const [key, el] of Object.entries(views)) {
+      if (key === "settings") continue;
       el.classList.toggle("is-hidden", key !== name);
     }
     for (const btn of document.querySelectorAll(".rail-btn[data-view]")) {
       btn.classList.toggle("is-active", btn.dataset.view === name);
     }
-    if (name === "settings") settingsCtrl?.loadAgents?.();
     if (name === "herdr") herdrCtrl.renderConversation();
   }
 
