@@ -268,15 +268,37 @@
 }
 
 /* 左侧顶部新建对话旁的图标按钮（搜索 / 临时聊天 / 收起侧栏） */
-.harness-nav-icon-btn {
+.harness-sidebar .harness-nav-list {
+  gap: 4px;
+}
+.harness-sidebar .harness-nav-item:not(:first-child) {
+  flex: 0 0 30px;
   width: 30px;
-  height: 30px;
+}
+.harness-nav-icon-btn {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 34px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+.harness-nav-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.harness-nav-icon-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 /* 侧栏展开时隐藏顶栏重复的展开/收起侧栏按钮，折叠后在顶栏显示以便重新展开 */
 .herdr-layout:not(.sidebar-closed) #library-toggle {
