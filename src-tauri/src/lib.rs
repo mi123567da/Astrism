@@ -259,7 +259,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::with_id("hub-tray")
                 .menu(&menu)
-                .tooltip("Astrism")
+                .tooltip("Herdeck")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
@@ -454,5 +454,5 @@ pub fn run() {
             swarm_proactive_ping
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Astrism");
+        .expect("error while running Herdeck");
 }

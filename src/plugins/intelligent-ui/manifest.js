@@ -3,7 +3,7 @@ export default {
   name: "Intelligent UI",
   version: "1.0.0",
   apiVersion: 1,
-  author: "Astrism",
+  author: "Herdeck",
   category: "界面渲染",
   icon: "blocks",
   accent: "violet",

@@ -1048,7 +1048,7 @@ export function openGijinkaCardModal({ initialKey, groups = [], usage = null, on
 
   overlay.innerHTML = `
     <header class="mcard-top">
-      <div class="mcard-brand"><span>ASTRISM · 档案卡鉴赏</span></div>
+      <div class="mcard-brand"><span>HERDECK · 档案卡鉴赏</span></div>
       <div class="mcard-series" id="mcard-modal-series"></div>
     </header>
     <button type="button" class="mcard-close" id="mcard-modal-close" aria-label="关闭卡片" title="关闭 (Esc)">✕</button>

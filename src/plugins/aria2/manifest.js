@@ -3,7 +3,7 @@ export default {
   name: "aria2",
   version: "1.0.0",
   apiVersion: 1,
-  author: "Astrism",
+  author: "Herdeck",
   category: "下载",
   icon: "download",
   accent: "teal",

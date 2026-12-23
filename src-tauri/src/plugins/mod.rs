@@ -378,7 +378,7 @@ fn tooltip(app: &AppHandle, id: &'static str, text: Option<String>) {
     } else {
         tips.remove(id);
     }
-    let tip = std::iter::once("Astrism")
+    let tip = std::iter::once("Herdeck")
         .chain(tips.values().map(String::as_str))
         .collect::<Vec<_>>()
         .join("\n");

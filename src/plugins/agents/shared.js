@@ -48,7 +48,7 @@ export function buildAgentManifest(def) {
     name: def.name,
     version: "1.0.0",
     apiVersion: 1,
-    author: "Astrism",
+    author: "Herdeck",
     category: "本地代理",
     icon: def.icon || "blocks",
     accent: def.accent || "blue",
