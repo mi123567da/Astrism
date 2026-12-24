@@ -36,9 +36,25 @@ Astrism 是面向 Windows 的本地优先（Local-First）多代理桌面工作�
 cargo run --locked --manifest-path src-tauri/Cargo.toml --bin astrism
 ```
 
-- 完整对话与终端功能依赖本机已安装的 **Herdr Core**（可在「设置」中指定 `hc` 路径）及对应代理 CLI。
 - 配置文件、会话索引与中枢状态保存在系统应用配置目录（对应 `tauri.conf.json` 中的 `identifier`）。
 - 点击窗口关闭按钮默认隐藏到系统托盘，彻底退出请使用托盘菜单。
+
+## 使用前配置说明（必选 vs 可选）
+
+安装或编译启动后，按下面表格确认本机需要准备的组件：
+
+| 组件 | 是否必需 | 作用与配置方式 |
+| --- | --- | --- |
+| **至少一个本机代理 CLI** | **必选** | 支持 **Claude Code (`claude`)**、**Codex (`codex`)**、**Antigravity (`agy`)**、**Pi (`pi`)**、**OMP (`omp`)**、**DSH (`dsh`)**。需先在终端完成各 CLI 自身的登录或 API 配置；可执行文件放入 `PATH`，或在左下角「**插件** → 对应本地代理」中填写 `CLI 可执行文件路径`。 |
+| **Herdr Core (`hc`)** | **推荐（终端与托管会话必选）** | 用于持久化本地终端、会话托管与跨端连接；可在「**设置**」中指定 `hc` 路径。仅使用原生 CLI 直连对话（如 `agy`、`claude`、`codex` 直连模式）时，即使 Herdr 离线也可启动工作区。 |
+| **Magpie 模型网关** | **可选** | 内置插件，默认关闭或指向本机 `127.0.0.1:3425`（也可在插件设置中改为远程网关地址与 API Key）。用于提供统一模型网关、底部 Provider 额度监控栏及「中枢 / Swarm 协调员」大脑模型；不使用时可在「**插件**」页关闭，不影响各 CLI 代理使用官方账号或自有 API。 |
+| **aria2 下载服务** | **可选** | 内置插件，仅在需要通过中枢调度文件下载时启用。 |
+
+### 快速上手（3 步）
+
+1. 在系统终端确认至少一个代理 CLI 可运行（例如 `claude --version`、`codex --version` 或 `agy --version`）且已完成登录或 API 配置。
+2. 启动应用后，打开左下角「**插件**」启用你已安装的本地代理插件（Swarm 群聊成员会自动从已启用的代理插件读取）；如有本机 Magpie 网关，可在 Magpie 插件中点击测试连接。
+3. 如需完整终端托管能力，安装并启动 Herdr Core，在「**设置**」中确认 `hc` 路径即可。
 
 
 
@@ -57,7 +73,7 @@ cargo run --locked --manifest-path src-tauri/Cargo.toml --bin astrism
 
 ## 许可证
 
-本仓库采用自定义非商业许可证（`Copyright (c) 2026 Zhiyuanzion`），完整条款见 [LICENSE](https://www.google.com/search?q=LICENSE)。
+本仓库采用自定义非商业许可证（`Copyright (c) 2026 Zhiyuanzion`），完整条款见 [LICENSE](LICENSE)。
 
 - 未经版权人书面许可，禁止将本仓库源码或其衍生作品用于任何商业用途、售卖、付费托管或 SaaS 服务。
 - 禁止 **Anthropic, PBC**、**Claude** 系列模型出于任何目的访问、读取、索引、分析、修改或训练本仓库内容。
